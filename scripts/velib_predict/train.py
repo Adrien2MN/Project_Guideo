@@ -16,8 +16,8 @@ import numpy as np
 import pandas as pd
 import lightgbm as lgb
 from sklearn.metrics import roc_auc_score
-import features as F
-import weather as Wx
+from guideo.velib import meteo as Wx
+from guideo.velib import variables as F
 
 # Sortie en UTF-8 même quand Windows redirige vers un fichier (cp1252)
 try:
@@ -154,4 +154,7 @@ if FINAL:
                 lgb.train(dict(PARAMS, objective=b["objective"]), lgb.Dataset(X, yy), n) \
                    .save_model(f"{out_dir}/{kind}_{tgt}_{h}.txt")
         print(f"h={h} modèles finaux sauvegardés ({time.time()-t0:.0f}s)", flush=True)
+    # Profils et climatologie pour la prédiction en service (guideo.velib.prediction)
+    np.savez_compressed(f"{out_dir}/profiles.npz", **F.profile_table(df))
+    print("profils sauvegardés (profiles.npz)", flush=True)
 print(f"terminé en {time.time()-t0:.0f}s")

@@ -43,6 +43,12 @@ def main() -> None:
     print(f"Calculateur prêt en {time.perf_counter() - t0:.1f} s "
           f"(PRIM {'oui' if calc.prim else 'non'}, vélo {'oui' if calc.rues_velo else 'non'}, "
           f"stations {len(calc.stations.stations) if calc.stations else 0})")
+    pred = calc.stations.predicteur if calc.stations else None
+    if pred is None:
+        print("Prédicteur Vélib : non chargé (départs > 20 min : stations non vérifiables)")
+    else:
+        pred.rafraichir(force=True)
+        print(f"Prédicteur Vélib : {pred.etat}")
 
     trips = tomllib.loads((ROOT / "scripts" / "test_trips.toml").read_text(encoding="utf-8"))["trip"]
     for trip in trips:
