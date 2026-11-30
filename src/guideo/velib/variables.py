@@ -191,6 +191,89 @@ def add_profiles(df, train_mask):
     return df
 
 
+# ---------------------------------------------------------------------------------------
+# Profils précalculés pour la prédiction en service
+#
+# `add_profiles` a besoin de tout l'historique (des millions de lignes). En service, on
+# calcule une fois les sommes par case (station × jour ouvré/off × heure) à l'entraînement,
+# on les sauvegarde (`out/profiles.npz`), et `apply_profile_table` les applique aux
+# quelques lignes à prédire. Même résultat que `add_profiles` hors entraînement.
+# La table contient aussi la « climatologie » : la part du temps où chaque station avait
+# au moins un vélo / une place dans chaque case, utilisée au-delà de 60 min.
+# ---------------------------------------------------------------------------------------
+CLIM = {"mechanical": ("mechanical",), "ebike": ("ebike",), "docks": ("docks",),
+        "bikes": ("mechanical", "ebike")}
+
+
+def _cells(df, station_ids):
+    """Index de station dans `station_ids` (-1 si inconnue), jour off, minutes de la journée."""
+    pos = np.searchsorted(station_ids, df.station_id.to_numpy())
+    pos = np.clip(pos, 0, len(station_ids) - 1)
+    ci = np.where(station_ids[pos] == df.station_id.to_numpy(), pos, -1).astype(np.int64)
+    off = df.day_off.to_numpy().astype(np.int64)
+    mins = np.rint(df.hour.to_numpy().astype(np.float64) * 60).astype(np.int64)
+    return ci, off, mins
+
+
+def profile_table(df) -> dict:
+    """Sommes par case sur toutes les lignes de `df` (à sauver avec np.savez_compressed)."""
+    station_ids = np.unique(df.station_id.to_numpy())
+    ci, off, mins = _cells(df, station_ids)
+    S = len(station_ids)
+    cell = (ci * 2 + off) * 24 + mins // 60
+    if isinstance(df.date.dtype, pd.CategoricalDtype):
+        dc = df.date.cat.codes.to_numpy().astype(np.int64); ND = len(df.date.cat.categories)
+    else:
+        _, dc = np.unique(df.date.to_numpy(), return_inverse=True); ND = int(dc.max()) + 1
+    n_all = np.bincount(cell, minlength=S * 48).astype(np.float64)
+    n_st = np.bincount(ci, minlength=S).astype(np.float64)
+    days_all = (np.bincount(cell * ND + dc, minlength=S * 48 * ND) > 0).reshape(S * 48, ND).sum(1)
+    t = {"station_ids": station_ids, "n_all": n_all.astype(np.float32),
+         "days_all": days_all.astype(np.float32)}
+    for c in TARGETS:
+        y = df[c].to_numpy().astype(np.float64)
+        t[f"s_{c}"] = np.bincount(cell, y, minlength=S * 48)
+        st = np.bincount(ci, y, minlength=S) / np.maximum(n_st, 1)
+        st[n_st == 0] = np.nan
+        t[f"st_{c}"] = st
+    for name, cols in CLIM.items():
+        ok = sum(df[c].to_numpy().astype(np.int64) for c in cols) >= 1
+        p = np.bincount(cell, ok.astype(np.float64), minlength=S * 48) / np.maximum(n_all, 1)
+        p[n_all == 0] = np.nan
+        t[f"clim_{name}"] = p.astype(np.float32)
+    return t
+
+
+def apply_profile_table(df, table: dict):
+    """Ajoute les colonnes prof_* à `df` à partir d'une table de `profile_table`."""
+    K = 2.0
+    station_ids = table["station_ids"]
+    ci, off, mins = _cells(df, station_ids)
+    known = ci >= 0
+    cis = np.where(known, ci, 0)
+    for h in HORIZONS:
+        q = (cis * 2 + off) * 24 + ((mins + h) % 1440) // 60
+        n = table["n_all"][q].astype(np.float64)
+        nd = table["days_all"][q].astype(np.float64)
+        for c in TARGETS:
+            mean = np.where(n > 0, table[f"s_{c}"][q] / np.where(n > 0, n, 1), 0.0)
+            prof = (mean * nd + table[f"st_{c}"][cis] * K) / (nd + K)
+            df[f"prof_{c}_{h}"] = np.where(known, prof, np.nan).astype(np.float32)
+        df[f"prof_n_{h}"] = np.where(known, nd, np.nan).astype(np.float32)
+    return df
+
+
+def climatology(table: dict, station_ids, day_off, hour_min, name: str):
+    """Part du temps où la station avait ≥ 1 `name` (bikes, mechanical, ebike, docks)
+    dans la case (jour off, heure). NaN si jamais observée."""
+    sids = table["station_ids"]
+    station_ids = np.atleast_1d(np.asarray(station_ids))
+    pos = np.clip(np.searchsorted(sids, station_ids), 0, len(sids) - 1)
+    known = sids[pos] == station_ids
+    q = (pos * 2 + np.asarray(day_off, np.int64)) * 24 + (np.asarray(hour_min, np.int64) % 1440) // 60
+    return np.where(known, table[f"clim_{name}"][q], np.nan)
+
+
 def feature_cols(h, weather=True):
     cols = ["mechanical", "ebike", "docks", "fill", "capacity", "staleness",
             "hour_sin", "hour_cos", "dow", "day_off", "school_hol", "lat", "lon",

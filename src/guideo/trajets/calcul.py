@@ -268,12 +268,15 @@ class Calculateur:
 
 
 def stations_par_defaut(settings):
-    """Positions des stations Vélib (base du collecteur, sinon flux en ligne) + état en temps réel."""
+    """Positions des stations Vélib (base du collecteur, sinon flux en ligne) + état en temps réel
+    + prédicteur de disponibilité pour les départs lointains (s'il est installé et entraîné)."""
+    from guideo.velib.prediction import PredicteurVelib
     from guideo.velib.stations import StationsVelib
     statut = StationsVelib.statut_temps_reel()
+    predicteur = PredicteurVelib.depuis_reglages(settings)
     try:
-        stations = StationsVelib.depuis_base(settings.velib_db_path, statut=statut)
-        return stations or StationsVelib.depuis_flux(statut=statut)
+        stations = StationsVelib.depuis_base(settings.velib_db_path, statut=statut, predicteur=predicteur)
+        return stations or StationsVelib.depuis_flux(statut=statut, predicteur=predicteur)
     except Exception as e:
         print(f"   [stations Vélib inconnues ({e}) : temps de Vélib forfaitaires]")
         return None

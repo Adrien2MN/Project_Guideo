@@ -3,7 +3,8 @@
 Positions come from the collector's database (table `station_info`) or from the live feed.
 Availability is only known for trips starting soon (live feed, refreshed at most once a
 minute); further ahead it is unknown (None), and the cost function treats it as a risk.
-This is the place to plug the availability predictor later (`predicteur`).
+Beyond that, the availability predictor (`guideo.velib.prediction`) gives a probability
+when it is installed and trained; otherwise it stays unknown.
 """
 
 from __future__ import annotations
@@ -36,7 +37,8 @@ class StationsVelib:
     def __init__(self, stations: list[Station], statut: Optional[Callable[[], dict]] = None,
                  predicteur: Optional[Callable] = None, maintenant: Callable[[], datetime] = datetime.now):
         """`statut()` renvoie {station_id: (mecaniques, electriques, places)} (flux temps réel).
-        `predicteur(station_id, quand, besoin)` renverrait une probabilité (futur prédicteur)."""
+        `predicteur(station_id, quand, besoin)` renvoie une probabilité ou None
+        (`guideo.velib.prediction.PredicteurVelib`)."""
         self.stations = stations
         self._lon = np.array([s.lon for s in stations])
         self._lat = np.array([s.lat for s in stations])

@@ -8,6 +8,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+ROOT = Path(__file__).resolve().parents[2]   # racine du dépôt (src/guideo/config.py)
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -19,6 +21,12 @@ class Settings:
     @property
     def velib_db_path(self) -> Path:
         return self.data_dir / "velib.sqlite"
+
+    @property
+    def velib_models_dir(self) -> Path:
+        """Modèles du prédicteur Vélib (produits par scripts/velib_predict/train.py --final)."""
+        env = os.getenv("GUIDEO_VELIB_MODELS")
+        return Path(env).expanduser().resolve() if env else ROOT / "scripts" / "velib_predict" / "out"
 
     @property
     def streets_dir(self) -> Path:
