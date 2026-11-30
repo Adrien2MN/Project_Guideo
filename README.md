@@ -130,6 +130,16 @@ python scripts\essai_hybride.py                 :: arriver dans 45 min
 python scripts\essai_hybride.py --partir        :: partir maintenant
 ```
 
+## Calibrer la vitesse à vélo selon la pente
+
+`notebooks\calibration_vitesse_pente.ipynb` ajuste les vitesses du routeur sur tes propres traces (`data\traces\all_segments.csv`, produit par `analyze_trace.py`). Il fournit le nettoyage, les graphiques, une validation qui exclut une trace entière à chaque fois et deux modèles de référence ; les cellules **À TOI** sont les modèles à écrire (forme actuelle réajustée, modèle physique de puissance, contexte). Une cellule non faite est ignorée : le notebook tourne toujours de bout en bout.
+
+```bat
+pip install -e ".[notebook]"
+```
+
+Ouvre ensuite le notebook dans VS Code et choisis l'environnement `.venv` comme noyau.
+
 ## Le modèle de données
 
 | Table | Contenu |
