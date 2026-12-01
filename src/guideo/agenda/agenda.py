@@ -149,7 +149,7 @@ class Agenda:
                 if t is None or t.id in trajets_vus:
                     continue  # un trajet direct entre deux événements n'apparaît qu'une fois
                 trajets_vus.add(t.id)
-                desc = t.ligne() + (f"\n{t.note}" if t.note else "")
+                desc = t.ligne(alternatives=False) + (f"\n{t.note}" if t.note else "")
                 uid = hashlib.sha1(t.id.encode()).hexdigest()[:16]
                 lignes += _vevent(f"{uid}@guideo-trajet", horodatage, t.depart, t.arrivee,
                                   f"Trajet → {t.destination.nom}", t.origine.nom, desc, None, "trajet")

@@ -58,10 +58,11 @@ class Trajet:
     def id(self) -> str:
         return f"{self.origine.id}>{self.destination.id}@{self.depart:%Y%m%dT%H%M}"
 
-    def ligne(self) -> str:
+    def ligne(self, alternatives: bool = True) -> str:
+        """Résumé lisible. `alternatives=False` pour l'agenda : seulement le trajet retenu."""
         texte = (f"départ {self.depart:%H:%M} de {self.origine.nom} → arrivée {self.arrivee:%H:%M} "
                  f"({self.duree_min} min : {self.resume})")
-        if self.alternatives:
+        if alternatives and self.alternatives:
             texte += f" ; autres : {', '.join(self.alternatives)}"
         return texte
 

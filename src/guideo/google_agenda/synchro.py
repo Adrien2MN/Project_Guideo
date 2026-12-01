@@ -62,7 +62,7 @@ def corps_evenement(e: Evenement) -> dict:
 
 
 def corps_trajet(t: Trajet) -> dict:
-    description = t.ligne() + (f"\n{t.note}" if t.note else "")
+    description = t.ligne(alternatives=False) + (f"\n{t.note}" if t.note else "")
     corps = {"summary": f"Trajet → {t.destination.nom}", "start": _heure(t.depart), "end": _heure(t.arrivee),
              "location": t.origine.nom, "description": description, "colorId": COULEUR_TRAJET}
     return _avec_empreinte(corps, "trajet", t.id)
