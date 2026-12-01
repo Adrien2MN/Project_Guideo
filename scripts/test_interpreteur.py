@@ -133,7 +133,7 @@ def nouveau_lieu(a: Analyse, dit: Optional[str], memoire: Memoire) -> bool:
         centre = "chez toi"
     candidats = candidats[:8]
     if not candidats:
-        print("   Rien trouvé : précise le quartier (« ... près de la Muette ») ou donne l'adresse.")
+        print("   Rien trouvé : précise le quartier ou donne l'adresse.")
         return False
     i = choix("Lequel ?", [f"{c['nom']} — {c['adresse'][:60]} ({c['km']:.1f} km de {centre})" for c in candidats])
     geo.journaliser(JOURNAL_GEO, recherche, candidats, None if i is None else candidats[i], par="utilisateur")

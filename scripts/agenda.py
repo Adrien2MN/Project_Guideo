@@ -135,8 +135,7 @@ def _demander_lieu(e, memoire, reference, geo, rechercher_lieu) -> Optional[dict
     from guideo.interpreteur.recherche_lieu import decouper
 
     while True:
-        rep = input("   Où ? (ex. « clinique vet16 près de la Muette », un lieu connu, une adresse ;"
-                    " Entrée pour passer) > ").strip()
+        rep = input("   Où ? (un lieu, un nom, une adresse ; Entrée pour passer) > ").strip()
         if not rep:
             return None
         connus = [x for x in memoire.chercher(rep, types=("lieux", "contacts", "zones")) if x.get("lat") is not None]
@@ -149,7 +148,7 @@ def _demander_lieu(e, memoire, reference, geo, rechercher_lieu) -> Optional[dict
             centre = "chez toi"
         candidats = candidats[:8]
         if not candidats:
-            print("   Rien trouvé : précise le quartier (« ... près de la Muette ») ou donne l'adresse.")
+            print("   Rien trouvé : précise le quartier ou donne l'adresse.")
             continue
         for i, c in enumerate(candidats, 1):
             print(f"     {i}. {c['nom']} — {c['adresse'][:60]} ({c['km']:.1f} km de {centre})")
