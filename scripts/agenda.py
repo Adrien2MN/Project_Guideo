@@ -93,6 +93,7 @@ def apprendre_lieux(agenda: Agenda) -> bool:
     les prochaines fois, ce rendez-vous (ou un autre au même titre) sera placé tout seul.
     """
     from guideo.interpreteur import geo
+    from guideo.interpreteur.recherche_lieu import decouper, rechercher as rechercher_lieu
     from guideo.memoire import normaliser
 
     memoire = Memoire(MEMOIRE)
@@ -112,20 +113,24 @@ def apprendre_lieux(agenda: Agenda) -> bool:
         vus.add(normaliser(texte))
         origine = f"lieu dans Google : « {e.lieu_google} »" if e.lieu_google else "pas de lieu dans Google"
         print(f"\n« {e.titre} » — {JOURS[e.debut.weekday()]} {e.debut:%d/%m %H:%M} ({origine})")
-        rep = input("   Où ? (un lieu que Guideo connaît, un nom ou une adresse ; Entrée pour passer) > ").strip()
+        rep = input("   Où ? (ex. « clinique vet16 près de la Muette », un lieu connu, une adresse ; Entrée pour passer) > ").strip()
         if not rep:
             continue
         connus = [x for x in memoire.chercher(rep, types=("lieux", "contacts", "zones")) if x.get("lat") is not None]
         if connus:
             entite = connus[0]
         else:
-            candidats = geo.classer(geo.candidats_nominatim(rep) + geo.candidats_ign(rep, index=("address",)), reference)
-            candidats = sorted(candidats, key=lambda c: (c["km"] > geo.DISTANCE_MAX_KM, c["source"] != "osm", c["km"]))[:5]
+            candidats, centre = rechercher_lieu(rep, memoire, indice=e.titre)
+            if not candidats and any(ch.isdigit() for ch in rep):  # dernier recours : une adresse précise
+                candidats = [c for c in geo.classer(geo.candidats_ign(rep, index=("address",), limite=5), reference)
+                             if c["km"] <= geo.DISTANCE_MAX_KM]
+                centre = "chez toi"
+            candidats = candidats[:8]
             if not candidats:
-                print("   Rien trouvé : essaie avec l'adresse.")
+                print("   Rien trouvé : précise le quartier (« ... près de la Muette ») ou donne l'adresse.")
                 continue
             for i, c in enumerate(candidats, 1):
-                print(f"     {i}. {c['nom']} — {c['adresse'][:70]} ({c['km']:.1f} km)")
+                print(f"     {i}. {c['nom']} — {c['adresse'][:60]} ({c['km']:.1f} km de {centre})")
             choix = input("   numéro (Entrée : aucun) > ").strip()
             if not choix.isdigit() or not 1 <= int(choix) <= len(candidats):
                 continue
@@ -133,6 +138,9 @@ def apprendre_lieux(agenda: Agenda) -> bool:
             nom = input(f"   Nom à retenir [{c['nom']}] > ").strip() or c["nom"]
             entite = memoire.ajouter_lieu(nom, "autre", c["lat"], c["lon"], adresse=c["adresse"], source="reponse")
         memoire.ajouter_alias(entite["id"], texte, source="reponse")
+        quoi = decouper(rep)[0]  # « clinique vet16 » : servira aussi quand tu le diras à l'oral
+        if quoi:
+            memoire.ajouter_alias(entite["id"], quoi, source="reponse")
         print(f"   [mémoire : « {texte} » = {entite['nom']}]")
         appris = True
     return appris
