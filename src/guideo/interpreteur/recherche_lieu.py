@@ -62,6 +62,22 @@ CATEGORIES = [
     (("bibliotheque", "mediatheque"), ('"amenity"="library"',)),
     (("garage", "mecanicien"), ('"shop"="car_repair"',)),
 ]
+# Nom de la catégorie pour Nominatim (« vétérinaire » y désigne amenity=veterinary) : secours si Overpass est indisponible
+LIBELLES = {
+    '"amenity"="veterinary"': "vétérinaire", '"amenity"="dentist"': "dentiste", '"amenity"="doctors"': "médecin",
+    '"healthcare"="physiotherapist"': "kinésithérapeute", '"amenity"="pharmacy"': "pharmacie",
+    '"amenity"="hospital"': "hôpital", '"healthcare"="laboratory"': "laboratoire d'analyses",
+    '"shop"="optician"': "opticien", '"shop"="hairdresser"': "coiffeur", '"amenity"="bank"': "banque",
+    '"amenity"="post_office"': "bureau de poste", '"amenity"="townhall"': "mairie",
+    '"leisure"="fitness_centre"': "salle de sport", '"sport"="climbing"': "escalade",
+    '"amenity"="restaurant"': "restaurant", '"amenity"="bar"': "bar", '"amenity"="cafe"': "café",
+    '"shop"="bakery"': "boulangerie", '"shop"="supermarket"': "supermarché", '"amenity"="cinema"': "cinéma",
+    '"amenity"="theatre"': "théâtre", '"amenity"="library"': "bibliothèque", '"shop"="car_repair"': "garage",
+}
+# Serveurs Overpass : le principal est parfois saturé (erreurs 502/504), on essaie les suivants
+SERVEURS_OVERPASS = ["https://overpass-api.de/api/interpreter",
+                     "https://overpass.kumi.systems/api/interpreter",
+                     "https://overpass.private.coffee/api/interpreter"]
 ABREVIATIONS = {"veto": "vétérinaire", "vet": "vétérinaire", "kine": "kinésithérapeute", "resto": "restaurant",
                 "ophtalmo": "ophtalmologue", "osteo": "ostéopathe", "doc": "docteur", "ciné": "cinéma"}
 MOTS_VIDES = {"le", "la", "les", "l", "un", "une", "du", "de", "des", "mon", "ma", "mes", "chez"}
@@ -97,9 +113,11 @@ def variantes(nom: str) -> list[str]:
     v = [nom]
     separe = re.sub(r"(?<=[A-Za-zÀ-ÿ])(?=\d)|(?<=\d)(?=[A-Za-zÀ-ÿ])", " ", nom)
     v.append(separe)
+    apostrophe = re.sub(r"(?<=[A-Za-zÀ-ÿ])(?=\d)", "'", nom)  # « vet16 » -> « vet'16 » (ex. « VET'16 »)
+    v.append(apostrophe)
     mots = [ABREVIATIONS.get(normaliser(m), m) for m in separe.split()]
     v.append(" ".join(mots))
-    for base in (nom, separe):  # sans les mots génériques : « clinique vet16 » -> « vet16 », « vet 16 »
+    for base in (nom, separe, apostrophe):  # sans les mots génériques : « clinique vet16 » -> « vet16 », « vet 16 »
         reste = [m for m in base.split() if normaliser(m) not in MOTS_VIDES | {"clinique", "cabinet"}]
         if reste:
             v.append(" ".join(reste))
@@ -134,14 +152,18 @@ def overpass_autour(etiquettes: list[str], centre: tuple[float, float], rayon_m:
     lat, lon = centre
     corps = "".join(f'nwr[{e}](around:{int(rayon_m)},{lat},{lon});' for e in etiquettes)
     requete = f"[out:json][timeout:20];({corps});out center 60;"
-    req = urllib.request.Request("https://overpass-api.de/api/interpreter",
-                                 data=urllib.parse.urlencode({"data": requete}).encode(),
-                                 headers={"User-Agent": geo.USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=25) as r:
-            donnees = json.load(r)
-    except Exception as e:
-        raise ConnectionError(f"recherche par catégorie impossible : {e}") from e
+    donnees, erreur = None, None
+    for serveur in SERVEURS_OVERPASS:
+        req = urllib.request.Request(serveur, data=urllib.parse.urlencode({"data": requete}).encode(),
+                                     headers={"User-Agent": geo.USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=25) as r:
+                donnees = json.load(r)
+            break
+        except Exception as e:  # serveur saturé ou injoignable : le suivant
+            erreur = e
+    if donnees is None:
+        raise ConnectionError(f"recherche par catégorie impossible ({erreur})")
     resultats = []
     for el in donnees.get("elements", []):
         tags = el.get("tags", {})
@@ -187,11 +209,20 @@ def rechercher(texte: str, memoire, indice: str = "",
                 break
     except ConnectionError as e:
         print(f"   [{e}]")
+    # Catégorie : celle de la réponse ; à défaut, la première évoquée par le titre de l'événement
+    etiquettes = categories(quoi) or categories(indice)[:1]
+    par_cat = []
     try:
-        # Catégorie : celle de la réponse ; à défaut, la première évoquée par le titre de l'événement
-        candidats += par_categorie(categories(quoi) or categories(indice)[:1], centre, rayon)
+        par_cat = par_categorie(etiquettes, centre, rayon)
     except ConnectionError as e:
-        print(f"   [{e}]")
+        print(f"   [{e} : je cherche la catégorie autrement]")
+    if not par_cat:  # Overpass indisponible ou muet : la catégorie par son nom, dans Nominatim
+        try:
+            for libelle in dict.fromkeys(LIBELLES[e] for e in etiquettes if e in LIBELLES):
+                par_cat += par_nom(libelle, centre, rayon)
+        except ConnectionError as e:
+            print(f"   [{e}]")
+    candidats += par_cat
 
     cible = normaliser(quoi)
     vus, uniques = set(), []
