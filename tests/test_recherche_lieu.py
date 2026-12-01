@@ -50,3 +50,22 @@ def test_rechercher_par_categorie_autour_du_point(tmp_path, monkeypatch):
     candidats, centre = rechercher("clinique vet16 près de la muette", memoire, "Veto Détartrage", par_nom, par_categorie)
     assert centre == "La Muette 75016 Paris" and appels[0] == ("clinique vet16", MUETTE)
     assert [c["nom"] for c in candidats] == ["Clinique Vétérinaire Vet 16", "Cabinet vétérinaire du Ranelagh"]
+
+
+def test_overpass_indisponible_la_categorie_passe_par_nominatim(tmp_path, monkeypatch):
+    memoire = Memoire(tmp_path / "m.json")
+    memoire.definir_domicile("chez moi", 48.8641, 2.2719)
+    monkeypatch.setattr(geo, "candidats_ign", lambda texte, **k: [
+        {"nom": "La Muette 75016 Paris", "adresse": "", "lat": MUETTE[0], "lon": MUETTE[1], "score": 0.9}])
+
+    def par_nom(texte, centre, rayon):
+        if texte == "vétérinaire":                                             # recherche par catégorie, en secours
+            return [{"nom": "Clinique Vétérinaire Vet 16", "adresse": "8 rue X", "lat": 48.8585, "lon": 2.2745,
+                     "source": "osm"}]
+        return []
+
+    def par_categorie(etiquettes, centre, rayon):
+        raise ConnectionError("recherche par catégorie impossible (HTTP Error 502: Bad Gateway)")
+
+    candidats, _ = rechercher("clinique vet16 près de la muette", memoire, "Veto Détartrage", par_nom, par_categorie)
+    assert [c["nom"] for c in candidats] == ["Clinique Vétérinaire Vet 16"]
