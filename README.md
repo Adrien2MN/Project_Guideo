@@ -159,6 +159,21 @@ Guideo écrit dans un agenda secondaire **« Guideo »** qu'il crée dans ton co
 
 Guideo ne supprime dans Google que ce qu'il y a lui-même créé (repéré par ses propriétés privées). Les rendez-vous de ton agenda principal ne sont jamais recopiés dans « Guideo » : seuls leurs trajets le sont. Le texte du lieu d'un rendez-vous (et lui seul) est envoyé au géocodage de l'IGN pour le situer, avec un cache dans `data\google\lieux.json`.
 
+## Serveur pour l'application mobile
+
+La conversation (questions, proposition, agenda, trajets) est dans `src\guideo\dialogue`, commune à la console et au serveur. Le serveur FastAPI (`src\guideo\api`) la pilote par requêtes HTTP : quand Guideo pose une question, il la renvoie au téléphone et attend la réponse.
+
+```bat
+pip install -e ".[serveur]"
+python scripts\serveur.py --local      :: essais depuis ce PC : http://localhost:8000/docs
+python scripts\serveur.py              :: réseau local (téléphone sur le même Wi-Fi) ; exige GUIDEO_JETON dans .env
+```
+
+- `POST /dialogue {"phrase": "..."}` démarre une conversation ; la réponse contient les `messages`, des `cartes` (proposition, événement ajouté avec ses trajets) et la `question` en attente (`texte`, `choix` avec ses `options`, ou `oui_non`).
+- `POST /dialogue/{id}/reponse` avec `{"texte": ...}`, `{"choix": 0}` ou `{"oui": true}` selon la question.
+- `GET /agenda?jours=7` : les événements à venir et leurs trajets.
+- Une seule conversation à la fois : une nouvelle phrase abandonne la précédente.
+
 ## Le modèle de données
 
 | Table | Contenu |
@@ -184,6 +199,8 @@ src/guideo/
   velib/stations.py   stations Vélib proches d'un point, disponibilité
   agenda/             agenda local, trajets aller/retour, planification de la journée, export .ics
   google_agenda/      synchronisation avec Google Agenda (agenda « Guideo » + lecture de l'agenda principal)
+  dialogue/           la conversation (console et application), via des entrées/sorties interchangeables
+  api/                serveur FastAPI pour l'application mobile
 scripts/              vérifications et statistiques rapides
 tests/
 ```
