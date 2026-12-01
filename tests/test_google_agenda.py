@@ -200,3 +200,31 @@ def test_importer_externes_ignore_ce_qui_n_a_pas_change(agenda):
     debut, fin = datetime(2026, 12, 1), datetime(2026, 12, 15)
     assert importer_externes(agenda, items, debut, fin, lambda t: None) == {JOUR}
     assert importer_externes(agenda, items, debut, fin, lambda t: None) == set()
+
+
+def test_lieux_appris_et_titres(tmp_path, monkeypatch, agenda):
+    from guideo.google_agenda.outils import Geocodeur
+    from guideo.interpreteur import geo
+    from guideo.memoire import Memoire
+
+    monkeypatch.setattr(geo, "candidats_ign", lambda *a, **k: [])        # l'IGN ne connaît pas « Studio Zen »
+    memoire = Memoire(tmp_path / "memoire.json")
+    memoire.ajouter_lieu("Arkose Issy", "escalade", ISSY.lat, ISSY.lon, alias=["Issy"])
+    memoire.ajouter_contact("Nico", lat=UGC.lat, lon=UGC.lon)
+    g = Geocodeur(memoire, tmp_path / "lieux.json")
+
+    assert g.depuis_titre("Grimpe Arkose Issy avec Tom").nom == "Arkose Issy"
+    assert g.depuis_titre("Dîner chez Nico").nom == "Nico"
+    assert g.depuis_titre("Appel avec Nico") is None                       # « avec » n'est pas « chez »
+    assert g.depuis_titre("Réunion") is None                               # on ne devine pas
+
+    assert g("Studio Zen") is None                                         # inconnu partout...
+    lieu = memoire.ajouter_lieu("Studio Zen Paris 15", "autre", 48.84, 2.29)
+    memoire.ajouter_alias(lieu["id"], "Studio Zen")
+    assert g("Studio Zen").nom == "Studio Zen Paris 15"                    # ...trouvé dès qu'il est appris
+
+    # Un rendez-vous au même titre, sans lieu, est placé grâce à l'alias appris sur son titre
+    memoire.ajouter_alias(lieu["id"], "Cours de yoga")
+    items = [externe("y", "Cours de yoga", "18:00", "19:00")]
+    importer_externes(agenda, items, datetime(2026, 12, 1), datetime(2026, 12, 15), g, g.depuis_titre)
+    assert agenda.evenements[0].lieu.nom == "Studio Zen Paris 15"

@@ -155,6 +155,8 @@ Guideo écrit dans un agenda secondaire **« Guideo »** qu'il crée dans ton co
 - `python scripts\agenda.py --synchroniser` relit ton agenda principal sur 14 jours, replanifie les jours qui ont changé et renvoie tout.
 - Pour que ça se fasse tout seul : Planificateur de tâches Windows → « Créer une tâche de base » → toutes les 15 minutes (ou toutes les heures) → programme `scripts\synchro_google.bat`. Le journal est dans `data\logs\synchro_google.log`.
 
+**Lieux des rendez-vous Google.** Guideo place un rendez-vous grâce à son champ « Lieu » (un lieu qu'il connaît, sinon une adresse géocodée) ; sans lieu, il cherche dans le titre un lieu connu ou un « chez <contact> ». Sinon, pas de trajet. `python scripts\agenda.py --lieux` te demande où ont lieu les rendez-vous à venir restés sans lieu et l'apprend (le lieu Google, ou le titre, devient un alias) : les suivants au même lieu ou au même titre seront placés tout seuls.
+
 Guideo ne supprime dans Google que ce qu'il y a lui-même créé (repéré par ses propriétés privées). Les rendez-vous de ton agenda principal ne sont jamais recopiés dans « Guideo » : seuls leurs trajets le sont. Le texte du lieu d'un rendez-vous (et lui seul) est envoyé au géocodage de l'IGN pour le situer, avec un cache dans `data\google\lieux.json`.
 
 ## Le modèle de données

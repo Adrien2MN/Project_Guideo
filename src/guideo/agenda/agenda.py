@@ -46,6 +46,7 @@ class Evenement:
     # renvoyé dans l'agenda « Guideo » (il existe déjà ailleurs) ; seuls ses trajets le sont.
     externe: bool = False
     ref_externe: Optional[str] = None
+    lieu_google: str = ""          # texte du champ « Lieu » dans Google (vide s'il n'y en a pas)
     cree_le: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     @property
@@ -73,6 +74,7 @@ class Evenement:
                 "debut_ajuste": self.debut_ajuste.isoformat(timespec="minutes") if self.debut_ajuste else None,
                 "fin_ajustee": self.fin_ajustee.isoformat(timespec="minutes") if self.fin_ajustee else None,
                 "alerte": self.alerte, "externe": self.externe, "ref_externe": self.ref_externe,
+                "lieu_google": self.lieu_google,
                 "cree_le": self.cree_le}
 
     @classmethod
@@ -84,7 +86,8 @@ class Evenement:
                    prolonger_max_min=d.get("prolonger_max_min", 0), ecourter_max_min=d.get("ecourter_max_min", 0),
                    debut_ajuste=datetime.fromisoformat(d["debut_ajuste"]) if d.get("debut_ajuste") else None,
                    fin_ajustee=datetime.fromisoformat(d["fin_ajustee"]) if d.get("fin_ajustee") else None,
-                   externe=d.get("externe", False), ref_externe=d.get("ref_externe"))
+                   externe=d.get("externe", False), ref_externe=d.get("ref_externe"),
+                   lieu_google=d.get("lieu_google", ""))
 
 
 class Agenda:
