@@ -114,3 +114,12 @@ def test_compteur_google_places(tmp_path, monkeypatch):
     with pytest.raises(ConnectionError, match="limite de sécurité"):
         g("vet16", MUETTE, 2000)                                              # 3e requête du mois : refusée
     assert len(envois) == 2
+
+
+def test_homonyme_lointain_mieux_note_passe_derriere():
+    maison = (48.8641, 2.2719)
+    candidats = geo.classer([
+        {"nom": "La Muette 78920 Ecquevilly", "lat": 48.9483, "lon": 1.9379, "score": 0.95},
+        {"nom": "La Muette 75016 Paris", "lat": MUETTE[0], "lon": MUETTE[1], "score": 0.70},
+    ], maison)
+    assert candidats[0]["nom"] == "La Muette 75016 Paris"

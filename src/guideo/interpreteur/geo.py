@@ -83,8 +83,12 @@ def candidats_nominatim(texte: str, limite: int = 8) -> list[dict]:
              "score": float(d.get("importance") or 0.3)} for d in donnees]
 
 
+PENALITE_KM = 0.02   # un résultat à 25 km perd 0,5 de score : « la Muette » = le quartier de Paris, pas Ecquevilly
+
+
 def classer(candidats: list[dict], reference: tuple[float, float]) -> list[dict]:
-    """Du plus probable au moins probable : les proches (< 40 km) d'abord, par score puis distance."""
+    """Du plus probable au moins probable : les proches (< 40 km) d'abord, puis le score du géocodeur
+    diminué selon la distance à la référence (un homonyme bien noté mais lointain passe derrière)."""
     for c in candidats:
         c["km"] = distance_km(*reference, c["lat"], c["lon"])
     vus, uniques = set(), []
@@ -93,7 +97,7 @@ def classer(candidats: list[dict], reference: tuple[float, float]) -> list[dict]
         if cle not in vus:
             vus.add(cle)
             uniques.append(c)
-    return sorted(uniques, key=lambda c: (c["km"] > DISTANCE_MAX_KM, -round(c["score"], 1), c["km"]))
+    return sorted(uniques, key=lambda c: (c["km"] > DISTANCE_MAX_KM, -(c["score"] - PENALITE_KM * c["km"]), c["km"]))
 
 
 def journaliser(chemin: Path, requete: str, candidats: list[dict], choisi: Optional[dict], par: str) -> None:
