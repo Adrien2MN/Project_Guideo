@@ -228,3 +228,15 @@ def test_lieux_appris_et_titres(tmp_path, monkeypatch, agenda):
     items = [externe("y", "Cours de yoga", "18:00", "19:00")]
     importer_externes(agenda, items, datetime(2026, 12, 1), datetime(2026, 12, 15), g, g.depuis_titre)
     assert agenda.evenements[0].lieu.nom == "Studio Zen Paris 15"
+
+
+def test_l_agenda_ne_montre_pas_les_alternatives(tmp_path):
+    from guideo.google_agenda.synchro import corps_trajet
+    from guideo.trajets import Trajet
+
+    t = Trajet(MAISON, UGC, h("16:58"), h("17:25"), "velo", "Vélib 21 min", "rues", ["transports 34 min"])
+    assert "autres" in t.ligne()                                    # la console les garde
+    assert "autres" not in corps_trajet(t)["description"]           # pas l'agenda Google
+    agenda = Agenda(tmp_path / "a.json")
+    agenda.ajouter(Evenement("Film", "cinema", h("17:30"), h("19:30"), UGC, aller=t))
+    assert "autres" not in agenda.exporter_ics(tmp_path / "g.ics").read_bytes().decode()
