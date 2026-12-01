@@ -109,15 +109,18 @@ def categories(*textes: str) -> list[str]:
 
 
 def variantes(nom: str) -> list[str]:
-    """Quelques écritures du nom : telle quelle, chiffres séparés (« vet16 » -> « vet 16 »), abréviations."""
+    """Quelques formes du nom pour la recherche OpenStreetMap (secours quand Google ne répond pas).
+
+    Pas de liste d'orthographes au cas par cas : seulement ce qu'une transcription orale fait varier
+    en général (lettres et chiffres collés ou séparés, abréviations, mots génériques en trop).
+    La comparaison des noms trouvés, elle, ignore espaces, accents et ponctuation.
+    """
     v = [nom]
     separe = re.sub(r"(?<=[A-Za-zÀ-ÿ])(?=\d)|(?<=\d)(?=[A-Za-zÀ-ÿ])", " ", nom)
     v.append(separe)
-    apostrophe = re.sub(r"(?<=[A-Za-zÀ-ÿ])(?=\d)", "'", nom)  # « vet16 » -> « vet'16 » (ex. « VET'16 »)
-    v.append(apostrophe)
     mots = [ABREVIATIONS.get(normaliser(m), m) for m in separe.split()]
     v.append(" ".join(mots))
-    for base in (nom, separe, apostrophe):  # sans les mots génériques : « clinique vet16 » -> « vet16 », « vet 16 »
+    for base in (nom, separe):  # sans les mots génériques : « clinique vet16 » -> « vet16 », « vet 16 »
         reste = [m for m in base.split() if normaliser(m) not in MOTS_VIDES | {"clinique", "cabinet"}]
         if reste:
             v.append(" ".join(reste))
