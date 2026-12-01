@@ -36,6 +36,7 @@ from guideo.interpreteur import Analyse, Manque, analyser, appliquer_horaire, co
 from guideo.interpreteur import cinema as cine
 from guideo.interpreteur import geo
 from guideo.interpreteur.comprendre import MODELE, comprendre
+from guideo.interpreteur.recherche_lieu import rechercher as rechercher_lieu
 from guideo.interpreteur.texte import date_dite
 from guideo.memoire import Memoire, charger_connaissances, normaliser
 from guideo.memoire.memoire import JOURS
@@ -123,14 +124,18 @@ def nouveau_lieu(a: Analyse, dit: Optional[str], memoire: Memoire) -> bool:
     recherche = texte(f"Comment s'appelle ce lieu, ou son adresse ?{f' [{dit}]' if dit else ''}") or dit
     if not recherche:
         return False
-    candidats = geo.classer(geo.candidats_nominatim(recherche) + geo.candidats_ign(recherche, index=("address",)),
-                            reference(memoire))
-    # Lieux nommés (OpenStreetMap) avant les simples adresses, puis du plus proche au plus loin
-    candidats = sorted(candidats, key=lambda c: (c["km"] > geo.DISTANCE_MAX_KM, c["source"] != "osm", c["km"]))[:6]
+    # « clinique vet16 près de la Muette » : le nom cherché autour du quartier dit (ou de chez toi),
+    # et tous les lieux de la même catégorie autour, au cas où le nom serait mal écrit
+    candidats, centre = rechercher_lieu(recherche, memoire, indice=f"{a.activite} {a.titre}")
+    if not candidats and any(ch.isdigit() for ch in recherche):  # dernier recours : une adresse précise (avec un numéro)
+        candidats = [c for c in geo.classer(geo.candidats_ign(recherche, index=("address",), limite=5),
+                                            reference(memoire)) if c["km"] <= geo.DISTANCE_MAX_KM]
+        centre = "chez toi"
+    candidats = candidats[:8]
     if not candidats:
-        print("   Rien trouvé. Essaie avec le nom complet ou l'adresse.")
+        print("   Rien trouvé : précise le quartier (« ... près de la Muette ») ou donne l'adresse.")
         return False
-    i = choix("Lequel ?", [f"{c['nom']} — {c['adresse'][:70]} ({c['km']:.1f} km)" for c in candidats])
+    i = choix("Lequel ?", [f"{c['nom']} — {c['adresse'][:60]} ({c['km']:.1f} km de {centre})" for c in candidats])
     geo.journaliser(JOURNAL_GEO, recherche, candidats, None if i is None else candidats[i], par="utilisateur")
     if i is None:
         return False
