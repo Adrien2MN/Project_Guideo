@@ -19,6 +19,7 @@ import argparse
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Optional
 
 try:
     import guideo  # noqa: F401
@@ -93,7 +94,7 @@ def apprendre_lieux(agenda: Agenda) -> bool:
     les prochaines fois, ce rendez-vous (ou un autre au même titre) sera placé tout seul.
     """
     from guideo.interpreteur import geo
-    from guideo.interpreteur.recherche_lieu import decouper, rechercher as rechercher_lieu
+    from guideo.interpreteur.recherche_lieu import rechercher as rechercher_lieu
     from guideo.memoire import normaliser
 
     memoire = Memoire(MEMOIRE)
@@ -105,45 +106,63 @@ def apprendre_lieux(agenda: Agenda) -> bool:
     if not sans_lieu:
         print("Tous les événements des deux prochaines semaines ont un lieu.")
         return False
-    appris, vus = False, set()
-    for e in sans_lieu:
-        texte = e.lieu_google or e.titre
-        if normaliser(texte) in vus:
-            continue
-        vus.add(normaliser(texte))
-        origine = f"lieu dans Google : « {e.lieu_google} »" if e.lieu_google else "pas de lieu dans Google"
-        print(f"\n« {e.titre} » — {JOURS[e.debut.weekday()]} {e.debut:%d/%m %H:%M} ({origine})")
-        rep = input("   Où ? (ex. « clinique vet16 près de la Muette », un lieu connu, une adresse ; Entrée pour passer) > ").strip()
+    appris = passes = 0
+    vus = set()
+    try:
+        for e in sans_lieu:
+            texte = e.lieu_google or e.titre
+            if normaliser(texte) in vus:
+                continue
+            vus.add(normaliser(texte))
+            origine = f"lieu dans Google : « {e.lieu_google} »" if e.lieu_google else "pas de lieu dans Google"
+            print(f"\n« {e.titre} » — {JOURS[e.debut.weekday()]} {e.debut:%d/%m %H:%M} ({origine})")
+            entite = _demander_lieu(e, memoire, reference, geo, rechercher_lieu)
+            if entite is None:
+                print("   → passé")
+                passes += 1
+                continue
+            memoire.ajouter_alias(entite["id"], texte, source="reponse")
+            print(f"   [mémoire : « {texte} » = {entite['nom']}]")
+            appris += 1
+    except (KeyboardInterrupt, EOFError):
+        print("\n   [arrêté : ce qui a été appris est gardé]")
+    print(f"\n{appris} lieu(x) appris, {passes} rendez-vous passé(s).")
+    return appris > 0
+
+
+def _demander_lieu(e, memoire, reference, geo, rechercher_lieu) -> Optional[dict]:
+    """Demande le lieu jusqu'à le trouver. Entrée (réponse vide) passe ce rendez-vous : renvoie None."""
+    from guideo.interpreteur.recherche_lieu import decouper
+
+    while True:
+        rep = input("   Où ? (ex. « clinique vet16 près de la Muette », un lieu connu, une adresse ;"
+                    " Entrée pour passer) > ").strip()
         if not rep:
-            continue
+            return None
         connus = [x for x in memoire.chercher(rep, types=("lieux", "contacts", "zones")) if x.get("lat") is not None]
         if connus:
-            entite = connus[0]
-        else:
-            candidats, centre = rechercher_lieu(rep, memoire, indice=e.titre)
-            if not candidats and any(ch.isdigit() for ch in rep):  # dernier recours : une adresse précise
-                candidats = [c for c in geo.classer(geo.candidats_ign(rep, index=("address",), limite=5), reference)
-                             if c["km"] <= geo.DISTANCE_MAX_KM]
-                centre = "chez toi"
-            candidats = candidats[:8]
-            if not candidats:
-                print("   Rien trouvé : précise le quartier (« ... près de la Muette ») ou donne l'adresse.")
-                continue
-            for i, c in enumerate(candidats, 1):
-                print(f"     {i}. {c['nom']} — {c['adresse'][:60]} ({c['km']:.1f} km de {centre})")
-            choix = input("   numéro (Entrée : aucun) > ").strip()
-            if not choix.isdigit() or not 1 <= int(choix) <= len(candidats):
-                continue
-            c = candidats[int(choix) - 1]
-            nom = input(f"   Nom à retenir [{c['nom']}] > ").strip() or c["nom"]
-            entite = memoire.ajouter_lieu(nom, "autre", c["lat"], c["lon"], adresse=c["adresse"], source="reponse")
-        memoire.ajouter_alias(entite["id"], texte, source="reponse")
+            return connus[0]
+        candidats, centre = rechercher_lieu(rep, memoire, indice=e.titre)
+        if not candidats and any(ch.isdigit() for ch in rep):  # dernier recours : une adresse précise
+            candidats = [c for c in geo.classer(geo.candidats_ign(rep, index=("address",), limite=5), reference)
+                         if c["km"] <= geo.DISTANCE_MAX_KM]
+            centre = "chez toi"
+        candidats = candidats[:8]
+        if not candidats:
+            print("   Rien trouvé : précise le quartier (« ... près de la Muette ») ou donne l'adresse.")
+            continue
+        for i, c in enumerate(candidats, 1):
+            print(f"     {i}. {c['nom']} — {c['adresse'][:60]} ({c['km']:.1f} km de {centre})")
+        choix = input("   numéro (Entrée : aucun, pour réessayer autrement) > ").strip()
+        if not choix.isdigit() or not 1 <= int(choix) <= len(candidats):
+            continue
+        c = candidats[int(choix) - 1]
+        nom = input(f"   Nom à retenir [{c['nom']}] > ").strip() or c["nom"]
+        lieu = memoire.ajouter_lieu(nom, "autre", c["lat"], c["lon"], adresse=c["adresse"], source="reponse")
         quoi = decouper(rep)[0]  # « clinique vet16 » : servira aussi quand tu le diras à l'oral
         if quoi:
-            memoire.ajouter_alias(entite["id"], quoi, source="reponse")
-        print(f"   [mémoire : « {texte} » = {entite['nom']}]")
-        appris = True
-    return appris
+            memoire.ajouter_alias(lieu["id"], quoi, source="reponse")
+        return lieu
 
 
 def main() -> None:
