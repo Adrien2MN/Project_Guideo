@@ -217,9 +217,12 @@ def rechercher(texte: str, memoire, indice: str = "",
             trouves = []
         for c in trouves:
             c["km"] = geo.distance_km(*centre, c["lat"], c["lon"])
-        trouves = [c for c in trouves if c["km"] <= max(rayon / 1000 * 3, 5)]  # Google peut répondre loin du point
-        if trouves:
-            return trouves, nom_centre  # Google les classe déjà par pertinence
+        proches = [c for c in trouves if c["km"] <= max(rayon / 1000 * 3, 5)]  # Google peut répondre loin du point
+        loin = [f"{c['nom']} ({c['km']:.0f} km)" for c in trouves if c not in proches]
+        print(f"   [Google Places : {len(trouves)} résultat(s) autour de {nom_centre} ({centre[0]:.4f}, {centre[1]:.4f})"
+              + (f" ; écartés car trop loin : {', '.join(loin[:3])}" if loin else "") + "]")
+        if proches:
+            return proches, nom_centre  # Google les classe déjà par pertinence
 
     candidats = []
     try:
