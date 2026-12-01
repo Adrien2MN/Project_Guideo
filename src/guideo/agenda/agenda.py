@@ -42,6 +42,10 @@ class Evenement:
     alerte: Optional[str] = None
     debut_ajuste: Optional[datetime] = None   # posés par la planification (événements souples)
     fin_ajustee: Optional[datetime] = None
+    # Événement lu dans un autre agenda (Google) : il compte pour les trajets, mais n'est pas
+    # renvoyé dans l'agenda « Guideo » (il existe déjà ailleurs) ; seuls ses trajets le sont.
+    externe: bool = False
+    ref_externe: Optional[str] = None
     cree_le: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     @property
@@ -68,7 +72,8 @@ class Evenement:
                 "ecourter_max_min": self.ecourter_max_min,
                 "debut_ajuste": self.debut_ajuste.isoformat(timespec="minutes") if self.debut_ajuste else None,
                 "fin_ajustee": self.fin_ajustee.isoformat(timespec="minutes") if self.fin_ajustee else None,
-                "alerte": self.alerte, "cree_le": self.cree_le}
+                "alerte": self.alerte, "externe": self.externe, "ref_externe": self.ref_externe,
+                "cree_le": self.cree_le}
 
     @classmethod
     def depuis(cls, d: dict) -> "Evenement":
@@ -78,7 +83,8 @@ class Evenement:
                    alerte=d.get("alerte"), cree_le=d.get("cree_le", ""), souple=d.get("souple", False),
                    prolonger_max_min=d.get("prolonger_max_min", 0), ecourter_max_min=d.get("ecourter_max_min", 0),
                    debut_ajuste=datetime.fromisoformat(d["debut_ajuste"]) if d.get("debut_ajuste") else None,
-                   fin_ajustee=datetime.fromisoformat(d["fin_ajustee"]) if d.get("fin_ajustee") else None)
+                   fin_ajustee=datetime.fromisoformat(d["fin_ajustee"]) if d.get("fin_ajustee") else None,
+                   externe=d.get("externe", False), ref_externe=d.get("ref_externe"))
 
 
 class Agenda:

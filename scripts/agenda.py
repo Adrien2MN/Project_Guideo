@@ -7,6 +7,7 @@ Utilisation (racine du projet, venv activé) :
     python scripts/agenda.py --replanifier 2026-11-20 # recalcule les trajets d'une journée (ex. après un changement de domicile)
     python scripts/agenda.py --souple ID              # la durée de l'événement peut s'ajuster aux trajets
     python scripts/agenda.py --fixe ID                # on arrive avant, on repart à la fin
+    python scripts/agenda.py --synchroniser           # Google Agenda : lit l'agenda principal, envoie vers « Guideo »
 
 À chaque modification, data/agenda/guideo.ics est réécrit : importe-le (ou abonne-toi) dans ton agenda.
 """
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 try:
@@ -44,21 +45,43 @@ def afficher_jour(agenda: Agenda, jour: date) -> None:
                   + (f" — {e.aller.note}" if e.aller.note else ""))
         fin = f"–{e.fin_effective:%H:%M}" if e.fin or e.fin_ajustee else ""
         ajuste = (f" (prévu {e.debut:%H:%M}–{e.fin_ou_estimee:%H:%M})" if e.debut_ajuste or e.fin_ajustee else "")
+        genre = "Google" if e.externe else ("souple" if e.souple else "fixe")
         print(f"   {e.debut_effectif:%H:%M}{fin}  {e.titre} · {e.lieu.nom if e.lieu else 'lieu inconnu'}"
-              f" · {'souple' if e.souple else 'fixe'}{ajuste}   [{e.id}]")
+              f" · {genre}{ajuste}   [{e.id}]")
         if e.alerte:
             print(f"          /!\\ {e.alerte}")
         if e.retour and (e.retour.destination.id == "domicile"):
             print(f"   {e.retour.depart:%H:%M}  ↳ retour chez toi, arrivée {e.retour.arrivee:%H:%M} ({e.retour.resume})")
 
 
+_calc = None
+
+
 def replanifier(agenda: Agenda, jour: date) -> None:
+    global _calc
+    _calc = _calc or calculateur_par_defaut(load_settings())   # un seul chargement des graphes
     memoire = Memoire(MEMOIRE, lecture_seule=True)
     d = memoire.domicile
     domicile = Point("domicile", "chez toi", d["lat"], d["lon"]) if d else None
-    for message in planifier_jour(agenda, jour, calculateur_par_defaut(load_settings()), domicile,
-                                  Parametres.depuis(charger_connaissances().trajets)):
+    for message in planifier_jour(agenda, jour, _calc, domicile, Parametres.depuis(charger_connaissances().trajets)):
         print(f"   {message}")
+
+
+def synchroniser_google(agenda: Agenda, interactif: bool = True) -> None:
+    from guideo.google_agenda.connexion import service_google
+    from guideo.google_agenda.outils import Geocodeur, synchroniser
+
+    dossier = DATA / "google"
+    memoire = Memoire(MEMOIRE, lecture_seule=True)
+    try:
+        service = service_google(dossier, interactif)
+    except (FileNotFoundError, PermissionError) as e:
+        sys.exit(str(e))
+    stats = synchroniser(agenda, service, dossier, Geocodeur(memoire, dossier / "lieux.json"),
+                         lambda jour: replanifier(agenda, jour))
+    print(f"{datetime.now():%d/%m %H:%M} Google Agenda : {stats['crees']} créé(s), {stats['mis_a_jour']} mis à jour, "
+          f"{stats['supprimes']} supprimé(s), {stats['inchanges']} inchangé(s) ; "
+          f"{stats['jours_replanifies']} jour(s) replanifié(s) après lecture de ton agenda principal")
 
 
 def main() -> None:
@@ -68,6 +91,8 @@ def main() -> None:
     parser.add_argument("--replanifier", type=date.fromisoformat, metavar="JOUR")
     parser.add_argument("--souple", metavar="ID")
     parser.add_argument("--fixe", metavar="ID")
+    parser.add_argument("--synchroniser", action="store_true", help="synchronise avec Google Agenda")
+    parser.add_argument("--silencieux", action="store_true", help="n'affiche pas l'agenda (tâche planifiée)")
     args = parser.parse_args()
     agenda = Agenda(AGENDA)
 
@@ -92,6 +117,12 @@ def main() -> None:
         agenda.sauver()
         agenda.exporter_ics(ICS)
         print(f"[{ICS} mis à jour]")
+    if args.synchroniser or ((args.supprimer or args.replanifier) and (DATA / "google" / "token.json").exists()):
+        synchroniser_google(agenda, interactif=not args.silencieux)
+        agenda.sauver()
+        agenda.exporter_ics(ICS)
+    if args.silencieux:
+        return
 
     jours = [args.jour] if args.jour else [date.today() + timedelta(days=i) for i in range(7)]
     for jour in jours:
