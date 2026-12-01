@@ -194,12 +194,32 @@ def localiser_ou(ou: Optional[str], memoire, domicile: tuple[float, float]) -> t
 
 
 def rechercher(texte: str, memoire, indice: str = "",
-               par_nom: Callable = nominatim_autour, par_categorie: Callable = overpass_autour) -> tuple[list[dict], str]:
-    """Candidats pour « texte » (le plus probable en premier), et le nom du point autour duquel on a cherché."""
+               par_nom: Callable = nominatim_autour, par_categorie: Callable = overpass_autour,
+               par_google="auto") -> tuple[list[dict], str]:
+    """Candidats pour « texte » (le plus probable en premier), et le nom du point autour duquel on a cherché.
+
+    Avec une clé Google Places (.env), Google est interrogé d'abord avec la phrase entière, orientée
+    autour du point ; OpenStreetMap ne sert alors que si Google ne trouve rien ou ne répond pas.
+    """
     d = memoire.domicile
     domicile = (d["lat"], d["lon"]) if d else geo.PARIS
     quoi, ou = decouper(texte)
     centre, nom_centre, rayon = localiser_ou(ou, memoire, domicile)
+
+    if par_google == "auto":
+        from .google_places import google_places_par_defaut
+        par_google = google_places_par_defaut()
+    if par_google is not None:
+        try:
+            trouves = par_google(texte, centre, rayon)
+        except ConnectionError as e:
+            print(f"   [{e} : je cherche dans OpenStreetMap]")
+            trouves = []
+        for c in trouves:
+            c["km"] = geo.distance_km(*centre, c["lat"], c["lon"])
+        trouves = [c for c in trouves if c["km"] <= max(rayon / 1000 * 3, 5)]  # Google peut répondre loin du point
+        if trouves:
+            return trouves, nom_centre  # Google les classe déjà par pertinence
 
     candidats = []
     try:

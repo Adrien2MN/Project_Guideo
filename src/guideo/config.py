@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]   # racine du dépôt (src/guideo/con
 class Settings:
     prim_api_key: str | None
     api_cinema_key: str | None
+    google_places_key: str | None
     data_dir: Path
     velib_poll_seconds: int
 
@@ -43,6 +44,7 @@ def load_settings() -> Settings:
     return Settings(
         prim_api_key=os.getenv("PRIM_API_KEY") or None,
         api_cinema_key=os.getenv("API_CINEMA_KEY") or None,
+        google_places_key=os.getenv("GOOGLE_PLACES_API_KEY") or None,
         data_dir=data_dir,
         velib_poll_seconds=int(os.getenv("VELIB_POLL_SECONDS", "60")),
     )
