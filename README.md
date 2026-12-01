@@ -140,6 +140,23 @@ pip install -e ".[notebook]"
 
 Ouvre ensuite le notebook dans VS Code et choisis l'environnement `.venv` comme noyau.
 
+## Synchronisation avec Google Agenda
+
+Guideo écrit dans un agenda secondaire **« Guideo »** qu'il crée dans ton compte Google : tes activités et tous les trajets. Il lit aussi ton agenda principal, sans pouvoir le modifier, pour que les trajets tiennent compte de tes autres rendez-vous (niveau 2). Les mises à jour sont immédiates, contrairement à un abonnement `.ics` que Google ne relit que toutes les quelques heures.
+
+**Mise en place (une fois)**
+1. Google Cloud Console : crée un projet, active **Google Calendar API**.
+2. Écran de consentement OAuth : type « Externe », statut « Test », ajoute ton adresse comme **utilisateur test**. Niveaux d'accès : `calendar.app.created` (gérer l'agenda « Guideo ») et `calendar.events.readonly` (lire les autres), rien d'autre.
+3. Identifiant OAuth de type **Application de bureau** : télécharge le JSON dans `data\google\credentials.json`.
+4. `pip install -e ".[google]"` puis `python scripts\agenda.py --synchroniser` : une page Google s'ouvre pour donner l'accord (jeton gardé dans `data\google\token.json`). En statut « Test », Google redemande cet accord environ tous les 7 jours.
+
+**Ensuite**
+- Chaque événement validé dans `test_interpreteur.py --discuter` est envoyé tout de suite (après lecture des rendez-vous Google du même jour).
+- `python scripts\agenda.py --synchroniser` relit ton agenda principal sur 14 jours, replanifie les jours qui ont changé et renvoie tout.
+- Pour que ça se fasse tout seul : Planificateur de tâches Windows → « Créer une tâche de base » → toutes les 15 minutes (ou toutes les heures) → programme `scripts\synchro_google.bat`. Le journal est dans `data\logs\synchro_google.log`.
+
+Guideo ne supprime dans Google que ce qu'il y a lui-même créé (repéré par ses propriétés privées). Les rendez-vous de ton agenda principal ne sont jamais recopiés dans « Guideo » : seuls leurs trajets le sont. Le texte du lieu d'un rendez-vous (et lui seul) est envoyé au géocodage de l'IGN pour le situer, avec un cache dans `data\google\lieux.json`.
+
 ## Le modèle de données
 
 | Table | Contenu |
@@ -164,6 +181,7 @@ src/guideo/
   trajets/            trajet entre deux points (PRIM, hybrides Vélib + transports, rues, estimation), fonction de coût
   velib/stations.py   stations Vélib proches d'un point, disponibilité
   agenda/             agenda local, trajets aller/retour, planification de la journée, export .ics
+  google_agenda/      synchronisation avec Google Agenda (agenda « Guideo » + lecture de l'agenda principal)
 scripts/              vérifications et statistiques rapides
 tests/
 ```

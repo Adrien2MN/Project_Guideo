@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -337,11 +337,41 @@ def point_domicile(memoire: Memoire) -> Optional[Point]:
     return Point("domicile", "chez toi", d["lat"], d["lon"]) if d else None
 
 
+_synchro = _geocodeur = None
+
+
+def synchro_google(memoire: Memoire):
+    """La synchronisation Google, seulement si tu l'as déjà autorisée (data/google/token.json)."""
+    global _synchro, _geocodeur
+    dossier = DATA / "google"
+    if _synchro is None and (dossier / "token.json").exists():
+        try:
+            from guideo.google_agenda import Synchro
+            from guideo.google_agenda.connexion import service_google
+            from guideo.google_agenda.outils import Geocodeur
+            _synchro = Synchro(service_google(dossier), dossier)
+            _geocodeur = Geocodeur(memoire, dossier / "lieux.json")
+        except Exception as e:
+            print(f"   [Google Agenda indisponible : {e}]")
+            return None
+    return _synchro
+
+
 def ajouter_a_l_agenda(titre: str, activite: str, debut: datetime, fin: Optional[datetime],
                        lieu: Optional[Point], memoire: Memoire, connaissances) -> None:
     """Ajoute l'événement, recalcule les trajets de la journée et affiche ce qui en découle."""
     agenda = Agenda(AGENDA)
     jour = debut.date()
+    synchro = synchro_google(memoire)
+    if synchro:  # niveau 2 : les rendez-vous du jour dans ton agenda Google comptent aussi
+        try:
+            debut_jour = datetime.combine(jour, datetime.min.time())
+            from guideo.google_agenda import importer_externes
+            importer_externes(agenda, synchro.lire_principal(debut_jour, debut_jour + timedelta(days=1)),
+                              debut_jour, debut_jour + timedelta(days=1), _geocodeur)
+        except Exception as e:
+            print(f"   [lecture de Google Agenda impossible : {e}]")
+            synchro = None
     avant = photographier(agenda, jour)
     evt = agenda.ajouter(Evenement(titre, activite, debut, fin, lieu, **connaissances.souplesse(activite)))
     ajustes_avant = {e.id: (e.debut_effectif, e.fin_effective) for e in agenda.du_jour(jour)}
@@ -366,6 +396,12 @@ def ajouter_a_l_agenda(titre: str, activite: str, debut: datetime, fin: Optional
         if e.id != evt.id:
             print(f"   Changé : {sens} de « {e.titre} » → {t.ligne()}")
     print(f"   [agenda : ajouté ; {ICS} mis à jour]")
+    if synchro:
+        try:
+            st = synchro.envoyer(agenda)
+            print(f"   [Google Agenda : {st['crees']} créé(s), {st['mis_a_jour']} mis à jour, {st['supprimes']} supprimé(s)]")
+        except Exception as e:
+            print(f"   [envoi vers Google Agenda impossible : {e} ; relance plus tard « agenda.py --synchroniser »]")
 
 
 # ============================================================================ programme
