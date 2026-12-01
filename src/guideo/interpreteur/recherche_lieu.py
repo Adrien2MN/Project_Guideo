@@ -185,7 +185,7 @@ def localiser_ou(ou: Optional[str], memoire, domicile: tuple[float, float]) -> t
     for e in memoire.chercher(ou, types=("zones", "lieux", "contacts")):
         if e.get("lat") is not None:
             return (e["lat"], e["lon"]), e["nom"], RAYON_M
-    candidats = geo.classer(geo.candidats_ign(ou, limite=5), domicile)
+    candidats = geo.classer(geo.candidats_ign(ou, limite=10), domicile)
     if candidats and candidats[0]["km"] <= geo.DISTANCE_MAX_KM:
         c = candidats[0]
         return (c["lat"], c["lon"]), c["nom"], RAYON_M
@@ -217,7 +217,10 @@ def rechercher(texte: str, memoire, indice: str = "",
             trouves = []
         for c in trouves:
             c["km"] = geo.distance_km(*centre, c["lat"], c["lon"])
-        proches = [c for c in trouves if c["km"] <= max(rayon / 1000 * 3, 5)]  # Google peut répondre loin du point
+        # Google peut répondre loin du point (ou le point peut être mal situé) : on garde ce qui est
+        # proche du point dit OU proche de chez toi
+        proches = [c for c in trouves if c["km"] <= max(rayon / 1000 * 3, 5)
+                   or geo.distance_km(*domicile, c["lat"], c["lon"]) <= 10]
         loin = [f"{c['nom']} ({c['km']:.0f} km)" for c in trouves if c not in proches]
         print(f"   [Google Places : {len(trouves)} résultat(s) autour de {nom_centre} ({centre[0]:.4f}, {centre[1]:.4f})"
               + (f" ; écartés car trop loin : {', '.join(loin[:3])}" if loin else "") + "]")
