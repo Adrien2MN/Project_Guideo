@@ -113,9 +113,11 @@ def variantes(nom: str) -> list[str]:
     v = [nom]
     separe = re.sub(r"(?<=[A-Za-zÀ-ÿ])(?=\d)|(?<=\d)(?=[A-Za-zÀ-ÿ])", " ", nom)
     v.append(separe)
+    apostrophe = re.sub(r"(?<=[A-Za-zÀ-ÿ])(?=\d)", "'", nom)  # « vet16 » -> « vet'16 » (ex. « VET'16 »)
+    v.append(apostrophe)
     mots = [ABREVIATIONS.get(normaliser(m), m) for m in separe.split()]
     v.append(" ".join(mots))
-    for base in (nom, separe):  # sans les mots génériques : « clinique vet16 » -> « vet16 », « vet 16 »
+    for base in (nom, separe, apostrophe):  # sans les mots génériques : « clinique vet16 » -> « vet16 », « vet 16 »
         reste = [m for m in base.split() if normaliser(m) not in MOTS_VIDES | {"clinique", "cabinet"}]
         if reste:
             v.append(" ".join(reste))
