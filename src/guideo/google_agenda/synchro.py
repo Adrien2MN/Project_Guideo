@@ -192,13 +192,14 @@ class Synchro:
 
 
 def importer_externes(agenda: Agenda, elements: list[dict], debut: datetime, fin: datetime,
-                      geocoder: Callable[[str], Optional[Point]]) -> set:
+                      geocoder: Callable[[str], Optional[Point]],
+                      deviner: Optional[Callable[[str], Optional[Point]]] = None) -> set:
     """Remplace les événements externes de la période par ceux lus dans Google.
 
     Renvoie les jours dont le contenu a changé (à replanifier).
     """
     def signature(e: Evenement):
-        return (e.ref_externe, e.titre, e.debut, e.fin, e.lieu.id if e.lieu else None)
+        return (e.ref_externe, e.titre, e.debut, e.fin, e.lieu.id if e.lieu else None, e.lieu_google)
 
     anciens = {e.ref_externe: e for e in agenda.evenements if e.externe and debut <= e.debut < fin}
     jours = set()
@@ -207,15 +208,20 @@ def importer_externes(agenda: Agenda, elements: list[dict], debut: datetime, fin
         ref = item["id"]
         vus.add(ref)
         lieu_texte = (item.get("location") or "").strip()
-        nouvel = Evenement(titre=item.get("summary") or "(sans titre)", activite="externe",
-                           debut=_local(item["start"]["dateTime"]), fin=_local(item["end"]["dateTime"]),
-                           lieu=geocoder(lieu_texte) if lieu_texte else None, externe=True, ref_externe=ref)
+        titre = item.get("summary") or "(sans titre)"
+        lieu = geocoder(lieu_texte) if lieu_texte else None
+        if lieu is None and deviner:
+            lieu = deviner(titre)  # pas de lieu (ou lieu inconnu) : un lieu connu cité dans le titre ?
+        nouvel = Evenement(titre=titre, activite="externe", debut=_local(item["start"]["dateTime"]),
+                           fin=_local(item["end"]["dateTime"]), lieu=lieu, externe=True, ref_externe=ref)
+        nouvel.lieu_google = lieu_texte
         ancien = anciens.get(ref)
         if ancien is not None:
             if signature(ancien) == signature(nouvel):
                 continue
             jours |= {ancien.debut.date(), nouvel.debut.date()}
             ancien.titre, ancien.debut, ancien.fin, ancien.lieu = nouvel.titre, nouvel.debut, nouvel.fin, nouvel.lieu
+            ancien.lieu_google = nouvel.lieu_google
         else:
             agenda.ajouter(nouvel)
             jours.add(nouvel.debut.date())

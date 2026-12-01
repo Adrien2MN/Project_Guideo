@@ -8,6 +8,7 @@ Utilisation (racine du projet, venv activé) :
     python scripts/agenda.py --souple ID              # la durée de l'événement peut s'ajuster aux trajets
     python scripts/agenda.py --fixe ID                # on arrive avant, on repart à la fin
     python scripts/agenda.py --synchroniser           # Google Agenda : lit l'agenda principal, envoie vers « Guideo »
+    python scripts/agenda.py --lieux                  # apprendre les lieux des rendez-vous qui n'en ont pas
 
 À chaque modification, data/agenda/guideo.ics est réécrit : importe-le (ou abonne-toi) dans ton agenda.
 """
@@ -77,11 +78,64 @@ def synchroniser_google(agenda: Agenda, interactif: bool = True) -> None:
         service = service_google(dossier, interactif)
     except (FileNotFoundError, PermissionError) as e:
         sys.exit(str(e))
-    stats = synchroniser(agenda, service, dossier, Geocodeur(memoire, dossier / "lieux.json"),
-                         lambda jour: replanifier(agenda, jour))
+    geocodeur = Geocodeur(memoire, dossier / "lieux.json")
+    stats = synchroniser(agenda, service, dossier, geocodeur, lambda jour: replanifier(agenda, jour),
+                         deviner=geocodeur.depuis_titre)
     print(f"{datetime.now():%d/%m %H:%M} Google Agenda : {stats['crees']} créé(s), {stats['mis_a_jour']} mis à jour, "
           f"{stats['supprimes']} supprimé(s), {stats['inchanges']} inchangé(s) ; "
           f"{stats['jours_replanifies']} jour(s) replanifié(s) après lecture de ton agenda principal")
+
+
+def apprendre_lieux(agenda: Agenda) -> bool:
+    """Demande où ont lieu les rendez-vous à venir sans lieu, et l'enregistre dans la mémoire.
+
+    Le texte du champ « Lieu » de Google (ou, à défaut, le titre) devient un alias du lieu :
+    les prochaines fois, ce rendez-vous (ou un autre au même titre) sera placé tout seul.
+    """
+    from guideo.interpreteur import geo
+    from guideo.memoire import normaliser
+
+    memoire = Memoire(MEMOIRE)
+    d = memoire.domicile
+    reference = (d["lat"], d["lon"]) if d else geo.PARIS
+    maintenant = datetime.now()
+    sans_lieu = sorted((e for e in agenda.evenements if e.lieu is None
+                        and maintenant <= e.debut <= maintenant + timedelta(days=14)), key=lambda e: e.debut)
+    if not sans_lieu:
+        print("Tous les événements des deux prochaines semaines ont un lieu.")
+        return False
+    appris, vus = False, set()
+    for e in sans_lieu:
+        texte = e.lieu_google or e.titre
+        if normaliser(texte) in vus:
+            continue
+        vus.add(normaliser(texte))
+        origine = f"lieu dans Google : « {e.lieu_google} »" if e.lieu_google else "pas de lieu dans Google"
+        print(f"\n« {e.titre} » — {JOURS[e.debut.weekday()]} {e.debut:%d/%m %H:%M} ({origine})")
+        rep = input("   Où ? (un lieu que Guideo connaît, un nom ou une adresse ; Entrée pour passer) > ").strip()
+        if not rep:
+            continue
+        connus = [x for x in memoire.chercher(rep, types=("lieux", "contacts", "zones")) if x.get("lat") is not None]
+        if connus:
+            entite = connus[0]
+        else:
+            candidats = geo.classer(geo.candidats_nominatim(rep) + geo.candidats_ign(rep, index=("address",)), reference)
+            candidats = sorted(candidats, key=lambda c: (c["km"] > geo.DISTANCE_MAX_KM, c["source"] != "osm", c["km"]))[:5]
+            if not candidats:
+                print("   Rien trouvé : essaie avec l'adresse.")
+                continue
+            for i, c in enumerate(candidats, 1):
+                print(f"     {i}. {c['nom']} — {c['adresse'][:70]} ({c['km']:.1f} km)")
+            choix = input("   numéro (Entrée : aucun) > ").strip()
+            if not choix.isdigit() or not 1 <= int(choix) <= len(candidats):
+                continue
+            c = candidats[int(choix) - 1]
+            nom = input(f"   Nom à retenir [{c['nom']}] > ").strip() or c["nom"]
+            entite = memoire.ajouter_lieu(nom, "autre", c["lat"], c["lon"], adresse=c["adresse"], source="reponse")
+        memoire.ajouter_alias(entite["id"], texte, source="reponse")
+        print(f"   [mémoire : « {texte} » = {entite['nom']}]")
+        appris = True
+    return appris
 
 
 def main() -> None:
@@ -93,6 +147,7 @@ def main() -> None:
     parser.add_argument("--fixe", metavar="ID")
     parser.add_argument("--synchroniser", action="store_true", help="synchronise avec Google Agenda")
     parser.add_argument("--silencieux", action="store_true", help="n'affiche pas l'agenda (tâche planifiée)")
+    parser.add_argument("--lieux", action="store_true", help="apprendre les lieux des rendez-vous qui n'en ont pas")
     args = parser.parse_args()
     agenda = Agenda(AGENDA)
 
@@ -117,6 +172,8 @@ def main() -> None:
         agenda.sauver()
         agenda.exporter_ics(ICS)
         print(f"[{ICS} mis à jour]")
+    if args.lieux and apprendre_lieux(agenda):
+        args.synchroniser = True   # replace les rendez-vous avec les lieux appris, puis recalcule
     if args.synchroniser or ((args.supprimer or args.replanifier) and (DATA / "google" / "token.json").exists()):
         synchroniser_google(agenda, interactif=not args.silencieux)
         agenda.sauver()
